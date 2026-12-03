@@ -848,6 +848,7 @@ MatmulProgramConfig get_matmul_program_config(
                 .per_core_N = per_core_N,
                 .transpose_mcast = transpose_mcast,
                 .fused_activation = fused_activation,
+                .allowed_worker_cores = CoreRangeSet(grid_bbox),
             };
         }
     } else {

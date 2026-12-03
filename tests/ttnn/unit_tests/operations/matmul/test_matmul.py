@@ -5992,3 +5992,24 @@ def test_matmul_program_config_rejects_nd_sharded_a_without_2d_shard_spec(device
     )
     with expect_error(RuntimeError, "Sharded input A needs a 2D shard spec"):
         ttnn.matmul(a, b, program_config=program_config)
+
+
+@pytest.mark.parametrize("first_x", [0, 1])
+def test_matmul_block_sharded_input_respects_offset_grid(device, first_x):
+    """A 2D block-sharded input may start away from the device-grid origin."""
+    device_grid = device.compute_with_storage_grid_size()
+    if device_grid.x < first_x + 2 or device_grid.y < 2:
+        pytest.skip("device grid is too small for the offset-grid placement")
+
+    shard_grid = ttnn.CoreRangeSet({ttnn.CoreRange(ttnn.CoreCoord(first_x, 0), ttnn.CoreCoord(first_x + 1, 1))})
+    shard_spec = ttnn.ShardSpec(shard_grid, [32, 32], ttnn.ShardOrientation.ROW_MAJOR)
+    memory_config = ttnn.MemoryConfig(ttnn.TensorMemoryLayout.BLOCK_SHARDED, ttnn.BufferType.L1, shard_spec)
+    torch_a = (torch.arange(64 * 64).reshape(1, 1, 64, 64) % 17).to(torch.bfloat16)
+    torch_b = torch.eye(64, dtype=torch.bfloat16).reshape(1, 1, 64, 64)
+    a = ttnn.from_torch(
+        torch_a, dtype=ttnn.bfloat16, layout=ttnn.TILE_LAYOUT, device=device, memory_config=memory_config
+    )
+    b = ttnn.from_torch(torch_b, dtype=ttnn.bfloat16, layout=ttnn.TILE_LAYOUT, device=device)
+
+    output = ttnn.matmul(a, b)
+    assert_equal(torch_a @ torch_b, ttnn.to_torch(output))
