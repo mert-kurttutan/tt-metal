@@ -142,7 +142,11 @@ def _shard_argmax(logits, rows, mesh_device, mapper, mesh_config, ccl, cache):
     sel_u = ttnn.typecast(sel, ttnn.uint32)
     sel.deallocate(True)
     out = ttnn.reshape(sel_u, (1, 1, rows))
-    sel_u.deallocate(True)
+    # For a single row, reshape can return a view backed by sel_u. A forced
+    # deallocation here leaves out pointing at freed device memory. Keep the
+    # buffer alive when it is shared; the normal deallocator handles the
+    # non-view case without forcing an unsafe release.
+    sel_u.deallocate()
     if out.layout != ttnn.ROW_MAJOR_LAYOUT:
         rm = ttnn.to_layout(out, ttnn.ROW_MAJOR_LAYOUT)
         out.deallocate(True)
